@@ -1,10 +1,12 @@
+name: Security Remediation
+
 on:
   workflow_dispatch:
     inputs:
       base_branch:
         description: Base branch to create rollup branches from (empty = repository default)
         required: false
-        default: main
+        default: ''
         type: string
       ecosystem:
         description: Ecosystem to process
@@ -18,17 +20,44 @@ on:
       artifact_output:
         description: Export remediation-plan.json and renovate.json5 as workflow artifacts
         required: false
-        default: true
+        default: false
         type: boolean
       dry_run:
-        description: Analyze only; do not create branches, PRs, or issues
+        description: Analyze only; do not create issues
+        required: false
+        default: true
+        type: boolean
+
+      # LLM Integration
+      llm_enabled:
+        description: Enable Ollama integration
+        required: false
+        default: false
+        type: boolean
+      llm_grouping_enabled:
+        description: Use Ollama for package grouping when no Renovate configuration exists
+        required: false
+        default: true
+        type: boolean
+      llm_verification_advice_enabled:
+        description: Use Ollama for advice on failed or unverified upgrades
         required: false
         default: true
         type: boolean
 
 jobs:
+  reject-other-branches:
+    if: ${{ github.ref != 'refs/heads/chore/security-remediation' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report unsupported branch
+        run: |
+          echo "::error::Security Remediation is permitted to run only from chore/security-remediation. Selected ref: $GITHUB_REF"
+          exit 1
+
   invoke-security-remediation:
-    uses: sumathi-thirumani/bc-scaffold/.github/workflows/security-vulnerability-remediation.yml@feature/renovate-integration-improvements
+    if: ${{ github.ref == 'refs/heads/chore/security-remediation' }}
+    uses: sumathi-thirumani/bc-scaffold/.github/workflows/security-vulnerability-remediation.yml@feature/ollama-integration
     permissions:
       contents: write
       pull-requests: write
@@ -40,3 +69,6 @@ jobs:
       ecosystem: ${{ inputs.ecosystem }}
       artifact_output: ${{ inputs.artifact_output }}
       dry_run: ${{ inputs.dry_run }}
+      llm_enabled: ${{ inputs.llm_enabled }}
+      llm_grouping_enabled: ${{ inputs.llm_grouping_enabled }}
+      llm_verification_advice_enabled: ${{ inputs.llm_verification_advice_enabled }}
